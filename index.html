@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Часы и минуты</title>
+<style>
+:root{--ink:#1d2b4f;--bg:#eef4ff;--card:#fff;--mint:#2fbf8f;--sun:#ffc83d;--coral:#ff6b5e;--line:#cfdcf5}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Nunito","Trebuchet MS",system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;display:flex;justify-content:center;padding:16px}
+.app{width:100%;max-width:640px}
+.card{background:var(--card);border-radius:22px;padding:22px;box-shadow:0 6px 0 var(--line)}
+h1{margin:0 0 6px;font-size:30px}
+p{line-height:1.45;margin:6px 0}
+.btn{font:inherit;font-weight:800;font-size:18px;border:0;border-radius:14px;padding:12px 22px;background:var(--sun);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 #d9a421}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #d9a421}
+.btn.big{display:block;width:100%;margin-top:12px;padding:16px}
+.btn.mint{background:var(--mint);color:#fff;box-shadow:0 4px 0 #1f8f6a}
+.rule{background:#fff6d8;border-radius:14px;padding:12px 14px;margin:14px 0;font-weight:700}
+.top{display:flex;justify-content:space-between;align-items:center;font-weight:800;margin-bottom:10px}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin-bottom:14px}
+.bar i{display:block;height:100%;width:0;background:var(--mint);transition:width .3s}
+.task{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:26px;font-weight:800;justify-content:center;margin:10px 0}
+.t{background:var(--bg);border-radius:12px;padding:6px 12px;white-space:nowrap}
+.op{color:var(--coral);font-size:34px}
+.ans{display:flex;align-items:center;justify-content:center;gap:8px;font-size:22px;font-weight:800;flex-wrap:wrap;margin:14px 0}
+input{font:inherit;font-size:26px;font-weight:800;width:84px;text-align:center;border:3px solid var(--line);border-radius:12px;padding:8px;color:var(--ink);background:#fff}
+input:focus{outline:3px solid var(--sun);border-color:var(--sun)}
+.msg{min-height:24px;text-align:center;font-weight:800;font-size:18px}
+.msg.ok{color:#1f8f6a}.msg.no{color:#d2402f}
+.hint{background:#ffeceb;border-radius:14px;padding:12px 14px;margin-top:10px;line-height:1.5;display:none}
+.hint.show{display:block}
+svg{display:block;margin:6px auto;width:120px;height:120px}
+.modes{display:grid;gap:10px;margin-top:14px}
+.stars{font-size:40px;text-align:center;letter-spacing:4px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+ <div class="card" id="start">
+  <h1>Часы и минуты</h1>
+  <p>Складывай и вычитай время. Помни главное:</p>
+  <div class="rule">1 час = 60 минут<br>Минут стало больше 60 — отдаём 60 минут в часы.<br>Минут не хватает — берём 1 час и делим на 60 минут.</div>
+  <div class="modes">
+   <button class="btn big" data-m="add">Сложение</button>
+   <button class="btn big" data-m="sub">Вычитание</button>
+   <button class="btn big mint" data-m="mix">Всё вместе</button>
+  </div>
+ </div>
+
+ <div class="card" id="play" hidden>
+  <div class="top"><span id="num"></span><span id="score"></span></div>
+  <div class="bar"><i id="prog"></i></div>
+  <svg viewBox="0 0 120 120" aria-hidden="true">
+   <circle cx="60" cy="60" r="56" fill="#fff" stroke="#1d2b4f" stroke-width="5"/>
+   <g id="ticks"></g>
+   <line id="hh" x1="60" y1="60" x2="60" y2="32" stroke="#1d2b4f" stroke-width="6" stroke-linecap="round"/>
+   <line id="mh" x1="60" y1="60" x2="60" y2="16" stroke="#ff6b5e" stroke-width="4" stroke-linecap="round"/>
+   <circle cx="60" cy="60" r="4" fill="#1d2b4f"/>
+  </svg>
+  <div class="task" id="task"></div>
+  <div class="ans">
+   <span>=</span><input id="ih" type="number" inputmode="numeric" min="0" aria-label="часы"><span>ч</span>
+   <input id="im" type="number" inputmode="numeric" min="0" aria-label="минуты"><span>мин</span>
+  </div>
+  <div class="msg" id="msg"></div>
+  <div class="hint" id="hint"></div>
+  <button class="btn big mint" id="check">Проверить</button>
+ </div>
+
+ <div class="card" id="end" hidden>
+  <h1 style="text-align:center">Готово!</h1>
+  <div class="stars" id="stars"></div>
+  <p style="text-align:center;font-size:20px;font-weight:800" id="res"></p>
+  <button class="btn big" id="again">Играть ещё</button>
+ </div>
+</div>
+
+<script>
+const N=8;
+let mode,tasks,i,pts,tries,done;
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const fmt=(h,m)=>h+" ч "+m+" мин";
+
+(function(){let s="";for(let k=0;k<12;k++){const a=k*30*Math.PI/180;
+ s+=`<line x1="${60+46*Math.sin(a)}" y1="${60-46*Math.cos(a)}" x2="${60+51*Math.sin(a)}" y2="${60-51*Math.cos(a)}" stroke="#1d2b4f" stroke-width="3"/>`}
+ $("ticks").innerHTML=s})();
+
+function setClock(h,m){
+ const ma=m*6,ha=(h%12)*30+m*0.5;
+ const p=(a,l)=>[60+l*Math.sin(a*Math.PI/180),60-l*Math.cos(a*Math.PI/180)];
+ let [x,y]=p(ha,28);$("hh").setAttribute("x2",x);$("hh").setAttribute("y2",y);
+ [x,y]=p(ma,44);$("mh").setAttribute("x2",x);$("mh").setAttribute("y2",y);
+}
+
+function makeAdd(){
+ const carry=Math.random()<0.8;
+ let m1,m2;
+ do{m1=rnd(5,59);m2=rnd(5,59)}while(carry?m1+m2<60:m1+m2>=60);
+ const h1=rnd(1,9),h2=rnd(1,9);
+ return{t:"add",h1,m1,h2,m2};
+}
+function makeSub(){
+ const borrow=Math.random()<0.8;
+ let m1,m2;
+ do{m1=rnd(0,59);m2=rnd(5,59)}while(borrow?m1>=m2:m1<m2);
+ const h2=rnd(1,6),h1=h2+rnd(1,5);
+ return{t:"sub",h1,m1,h2,m2};
+}
+function build(){
+ tasks=[];
+ for(let k=0;k<N;k++){
+  const t=mode==="mix"?(k%2?"sub":"add"):mode;
+  tasks.push(t==="add"?makeAdd():makeSub());
+ }
+}
+function answer(q){
+ const a=q.h1*60+q.m1,b=q.h2*60+q.m2,r=q.t==="add"?a+b:a-b;
+ return[Math.floor(r/60),r%60];
+}
+function hintText(q){
+ const[rh,rm]=answer(q);
+ if(q.t==="add"){
+  const s=q.m1+q.m2;
+  if(s>=60)return`Сначала минуты: ${q.m1} + ${q.m2} = ${s} мин.<br>${s} мин больше 60, значит ${s} мин = 1 ч ${s-60} мин.<br>Часы: ${q.h1} + ${q.h2} + 1 = ${rh} ч.<br>Ответ: <b>${fmt(rh,rm)}</b>`;
+  return`Часы: ${q.h1} + ${q.h2} = ${rh} ч. Минуты: ${q.m1} + ${q.m2} = ${rm} мин.<br>Ответ: <b>${fmt(rh,rm)}</b>`;
+ }
+ if(q.m1<q.m2)
+  return`Из ${q.m1} мин нельзя вычесть ${q.m2} мин. Берём 1 час из ${q.h1} ч.<br>${fmt(q.h1,q.m1)} = ${fmt(q.h1-1,q.m1+60)}.<br>Минуты: ${q.m1+60} − ${q.m2} = ${rm} мин. Часы: ${q.h1-1} − ${q.h2} = ${rh} ч.<br>Ответ: <b>${fmt(rh,rm)}</b>`;
+ return`Часы: ${q.h1} − ${q.h2} = ${rh} ч. Минуты: ${q.m1} − ${q.m2} = ${rm} мин.<br>Ответ: <b>${fmt(rh,rm)}</b>`;
+}
+function show(){
+ const q=tasks[i];tries=0;done=false;
+ $("num").textContent="Задание "+(i+1)+" из "+N;
+ $("score").textContent="Звёзды: "+pts;
+ $("prog").style.width=(i/N*100)+"%";
+ $("task").innerHTML=`<span class="t">${fmt(q.h1,q.m1)}</span><span class="op">${q.t==="add"?"+":"−"}</span><span class="t">${fmt(q.h2,q.m2)}</span>`;
+ $("ih").value="";$("im").value="";
+ $("msg").textContent="";$("msg").className="msg";
+ $("hint").className="hint";
+ $("check").textContent="Проверить";
+ setClock(q.h1,q.m1);
+ $("ih").focus();
+}
+function check(){
+ const q=tasks[i];
+ if(done){i++;i<N?show():finish();return}
+ const hv=$("ih").value,mv=$("im").value;
+ if(hv===""||mv===""){$("msg").textContent="Впиши часы и минуты";$("msg").className="msg no";return}
+ const[rh,rm]=answer(q);
+ if(+hv===rh&&+mv===rm){
+  if(tries===0)pts++;
+  $("msg").textContent=tries===0?"Верно! +1 звезда":"Верно!";$("msg").className="msg ok";
+  setClock(rh,rm);end();
+ }else{
+  tries++;
+  if(tries===1){
+   $("msg").textContent=(+mv>=60)?"Минут не может быть 60 и больше. Попробуй ещё!":"Не совсем. Попробуй ещё раз!";
+   $("msg").className="msg no";
+  }else{
+   $("msg").textContent="Разберём вместе:";$("msg").className="msg no";
+   $("hint").innerHTML=hintText(q);$("hint").className="hint show";
+   setClock(rh,rm);end();
+  }
+ }
+}
+function end(){done=true;$("check").textContent=i===N-1?"Результат":"Дальше"}
+function finish(){
+ $("play").hidden=true;$("end").hidden=false;
+ const s=pts>=N-1?3:pts>=N*0.6?2:1;
+ $("stars").textContent="★".repeat(s)+"☆".repeat(3-s);
+ $("res").textContent="Ты получил(а) "+pts+" из "+N+" звёзд";
+}
+document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{
+ mode=b.dataset.m;build();i=0;pts=0;
+ $("start").hidden=true;$("play").hidden=false;show();
+});
+$("check").onclick=check;
+$("again").onclick=()=>{$("end").hidden=true;$("start").hidden=false};
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("play").hidden)check()});
+</script>
+</body>
+</html>
